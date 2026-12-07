@@ -183,3 +183,78 @@ async fn get_actions_matches_regex_rules() {
     assert_eq!(actions[0].0, "Open URL in browser");
     assert_eq!(actions[0].1, "xdg-open https://example.com/docs");
 }
+
+/// `rklipper --show` end to end: the subprocess reads the X11 pointer, calls
+/// `ShowAtCursor` on the well-known bus name and the daemon records the
+/// position. Skipped when a real daemon already owns `org.rklipper` (dev
+/// machines) — the well-known name cannot be claimed twice.
+#[tokio::test]
+async fn show_flag_reports_cursor_position_to_daemon() {
+    let probe = zbus::Connection::session().await.expect("session bus");
+    let owned: bool = probe
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "NameHasOwner",
+            &dbus_service::BUS_NAME,
+        )
+        .await
+        .expect("NameHasOwner")
+        .body()
+        .expect("bool body");
+    if owned {
+        eprintln!(
+            "skipping: a real rklipper daemon owns {}",
+            dbus_service::BUS_NAME
+        );
+        return;
+    }
+    drop(probe);
+
+    let store = Store::open_in_memory().expect("in-memory store");
+    let actions = Arc::new(Actions::with_defaults().expect("default rules"));
+    let state = Arc::new(PopupState::default());
+    let hook = dbus_service::recording_hook(Arc::clone(&state));
+    let conn = dbus_service::serve(store, actions, hook, dbus_service::BUS_NAME)
+        .await
+        .expect("serve under the well-known name");
+
+    // With xdotool available, verify the whole chain (X11 pointer query →
+    // D-Bus call → daemon state): read the live pointer position and expect
+    // `--show` to report exactly that. (No warping first — Xephyr, unlike
+    // Xvfb, does not honour `XWarpPointer`.)
+    let pointer: Option<(i32, i32)> = std::process::Command::new("xdotool")
+        .args(["getmouselocation", "--shell"])
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let field = |key: &str| {
+                text.lines()
+                    .find(|line| line.starts_with(key))
+                    .and_then(|line| line[key.len()..].parse::<i32>().ok())
+            };
+            field("X=").zip(field("Y="))
+        });
+
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_rklipper"))
+        .arg("--show")
+        .output()
+        .expect("spawn rklipper --show");
+    assert!(
+        out.status.success(),
+        "--show failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    if let Some((x, y)) = pointer {
+        assert_eq!(
+            state.last(),
+            (x, y),
+            "daemon should receive the queried cursor position"
+        );
+    }
+    drop(conn);
+}

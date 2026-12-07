@@ -255,6 +255,13 @@ fn pointer_position(
     Ok((i32::from(reply.root_x), i32::from(reply.root_y)))
 }
 
+/// Pointer position for one-shot clients (the `--show` flag): opens its own
+/// connection, reads the cursor coordinates and disconnects.
+pub fn cursor_position() -> Result<(i32, i32), Box<dyn std::error::Error>> {
+    let (conn, screen) = x11rb::connect(None)?;
+    pointer_position(&conn, screen)
+}
+
 /// Map an X keysym to a key code using the server's keyboard mapping.
 fn keysym_keycode(
     conn: &RustConnection,

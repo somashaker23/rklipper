@@ -1297,7 +1297,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "rklipper-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "gtk4",
  "rklipper-core",
@@ -1309,7 +1309,7 @@ dependencies = [
 
 [[package]]
 name = "rklipper-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "regex",
  "rusqlite",

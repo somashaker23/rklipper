@@ -15,7 +15,8 @@
 # What gets installed (all user-local, no sudo):
 #   * ~/.local/bin/rklipper
 #   * ~/.config/systemd/user/rklipper.service (enabled + started)
-#   * ~/.local/share/gnome-shell/extensions/rklipper@local (enabled)
+#   * Wayland: ~/.local/share/gnome-shell/extensions/rklipper@local (enabled)
+#   * X11: a GNOME custom keybinding <Super>v → "rklipper --show"
 
 set -euo pipefail
 
@@ -71,6 +72,68 @@ fetch() { # fetch <url> <output>
     fi
 }
 
+# Register <Super>v as a GNOME custom keybinding running `rklipper --show`.
+#
+# On GNOME (even on X11) Mutter mediates key delivery through its own XInput2
+# grab pipeline, so the desktop-level keybinding is the reliable way to get a
+# global hotkey — the same route KDE's Klipper takes through KDE settings.
+# The daemon's own XGrabKey stays in place for non-GNOME X11 sessions, where
+# nothing else claims the combo. Existing custom keybindings (the user's own
+# slots) are preserved; a slot registered by a previous rklipper install is
+# updated in place.
+register_keybinding() {
+    local schema="org.gnome.settings-daemon.plugins.media-keys"
+    local base="/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
+    local cmd="$HOME/.local/bin/rklipper --show"
+
+    command -v gsettings >/dev/null 2>&1 || {
+        warn "gsettings not found — bind <Super>v manually (Settings → Keyboard) to: $cmd"
+        return 0
+    }
+    if ! gsettings list-relocatable-schemas 2>/dev/null | grep -q "^${schema}\.custom-keybinding$"; then
+        warn "GNOME custom-keybinding schema not found (not GNOME?) — the native X11 hotkey (<Super>v grab) is active instead"
+        return 0
+    fi
+
+    local list
+    list="$(gsettings get "$schema" custom-keybindings)"
+    local entries=() entry slot="" idx=0 clash=""
+    if [[ "$list" != "@as []" && "$list" != "[]" ]]; then
+        mapfile -t entries < <(
+            printf '%s\n' "$list" | sed "s/^@as //; s/^\[//; s/\]$//; s/', *'/\n/g; s/'//g" | sed '/^$/d'
+        )
+    fi
+
+    for entry in "${entries[@]}"; do
+        # Reuse our own slot from a previous install; flag other owners of <Super>v.
+        if [[ "$(gsettings get "$schema.custom-keybinding:$entry" command 2>/dev/null)" == *rklipper*--show* ]]; then
+            slot="$entry"
+        elif [[ "$(gsettings get "$schema.custom-keybinding:$entry" binding 2>/dev/null)" == "'<Super>v'" ]]; then
+            clash="$entry"
+        fi
+    done
+    if [[ -n "$clash" ]]; then
+        warn "another custom keybinding already uses <Super>v ($(gsettings get "$schema.custom-keybinding:$clash" command)) — leaving it alone; bind manually if desired"
+        return 0
+    fi
+
+    if [[ -z "$slot" ]]; then
+        while [[ " ${entries[*]-} " == *" $base/custom$idx/"* ]]; do
+            idx=$((idx + 1))
+        done
+        slot="$base/custom$idx/"
+        entries+=("$slot")
+    fi
+
+    gsettings set "$schema.custom-keybinding:$slot" name "rklipper"
+    gsettings set "$schema.custom-keybinding:$slot" command "$cmd"
+    gsettings set "$schema.custom-keybinding:$slot" binding "<Super>v"
+    local list_arg
+    list_arg="$(printf "'%s', " "${entries[@]}")"
+    gsettings set "$schema" custom-keybindings "[${list_arg%', '}]"
+    say "Registered GNOME keybinding <Super>v → rklipper --show"
+}
+
 # Shared install steps: binary, systemd user service, GNOME extension.
 install_artifacts() { # install_artifacts <bin> <service-file> <extension-dir>
     local bin="$1" service="$2" ext_src="$3"
@@ -105,7 +168,8 @@ install_artifacts() { # install_artifacts <bin> <service-file> <extension-dir>
         fi
         say "Done. Press <Super>v to open the popup (may need a shell restart once: log out/in)."
     else
-        say "Skipping GNOME Shell extension ($session session — the daemon watches the clipboard, grabs <Super>v and positions the popup natively)"
+        say "Skipping GNOME Shell extension ($session session — the daemon watches the clipboard and positions the popup natively)"
+        register_keybinding
         say "Done. Press <Super>v to open the popup at your cursor — no extension needed."
     fi
 }

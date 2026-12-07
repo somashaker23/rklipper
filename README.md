@@ -27,7 +27,9 @@ action](docs/screenshot.png)
 - **SQLite persistence** — history survives reboots (`rusqlite`, bundled).
 - **Native on X11** — the daemon itself watches the clipboard (`XFixes`),
   grabs `<Super>v` (`XGrabKey`) and positions the popup (`XMoveWindow` +
-  `XRandR` monitor clamping) via the pure-Rust `x11rb` client. No extension.
+  `XRandR` monitor clamping) via the pure-Rust `x11rb` client. No extension;
+  under GNOME the hotkey is additionally registered as a desktop keybinding
+  (`rklipper --show`) since Mutter mediates key delivery there.
 - **Wayland support** — the compositor restricts clipboard access, pointer
   position and window placement to in-compositor code, so a minimal GNOME
   Shell bridge covers exactly those three jobs there.
@@ -92,7 +94,18 @@ This installs everything user-local (no sudo):
 - on **Wayland** sessions, the GNOME Shell extension to
   `~/.local/share/gnome-shell/extensions/` (enabled) — log out/in once if it
   is not yet active. On **X11** sessions the extension is skipped entirely;
-  the daemon does everything natively and the popup works immediately.
+  the daemon does everything natively and registers `<Super>v` as a GNOME
+  custom keybinding (`rklipper --show`, your existing shortcuts are kept).
+
+### The `<Super>v` hotkey on X11
+
+GNOME routes key delivery through Mutter, so on X11 the installer binds
+`<Super>v` through the desktop's own settings (a gsettings custom keybinding
+spawning `rklipper --show`, which reads the cursor and asks the daemon to pop
+up there) — the same route KDE's Klipper takes through KDE's shortcut
+settings. The daemon additionally holds a raw `XGrabKey` on `<Super>v`, which
+serves as the hotkey on non-GNOME X11 sessions (i3, XFCE, …). To change the
+combo, edit *Settings → Keyboard → Custom Shortcuts → rklipper*.
 
 ### From source
 

@@ -18,6 +18,9 @@ pub const BUS_NAME: &str = "org.rklipper";
 /// Object path the manager is served at.
 pub const OBJECT_PATH: &str = "/org/rklipper/Manager";
 
+/// D-Bus interface name (must match the `dbus_interface` attribute below).
+pub const INTERFACE: &str = "org.rklipper.Manager";
+
 /// Wire representation of a history entry over D-Bus.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct DbusEntry {
