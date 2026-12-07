@@ -109,7 +109,7 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
         .application_id("org.rklipper.App")
         .build();
 
-    let (show_tx, show_rx) = tokio::sync::mpsc::unbounded_channel::<(i32, i32)>();
+    let (show_tx, mut show_rx) = tokio::sync::mpsc::unbounded_channel::<(i32, i32)>();
 
     // D-Bus service on its own tokio runtime.
     let dbus_store = store.clone();
