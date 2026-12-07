@@ -149,6 +149,10 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
         load_css();
     });
 
+    // With no window registered yet, GtkApplication would exit right after
+    // activation; hold the application so the daemon (and its D-Bus
+    // service) stays alive until the first ShowAtCursor arrives.
+    app.hold();
     let _ = app.run();
     Ok(())
 }
