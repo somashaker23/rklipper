@@ -331,8 +331,15 @@ fn position_popup_inner(
         .unwrap_or(MonitorRect::new(0, 0, popup_w.max(1), popup_h.max(1)));
     let (cx, cy) = clamp_to_monitor(x, y, popup_w, popup_h, mon);
 
-    conn.configure_window(window, &ConfigureWindowAux::new().x(cx).y(cy))?;
-    conn.flush()?;
+    // `.check()` waits for the server's reply, so a failed configure is
+    // reported instead of being silently dropped with the connection — and
+    // the move is guaranteed applied once this returns.
+    if let Err(err) = conn
+        .configure_window(window, &ConfigureWindowAux::new().x(cx).y(cy))?
+        .check()
+    {
+        return Err(format!("configure_window failed: {err:?}").into());
+    }
     Ok(())
 }
 
