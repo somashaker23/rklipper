@@ -101,8 +101,6 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
     glib::set_prgname(Some("rklipper"));
     glib::set_application_name("rklipper");
 
-    load_css();
-
     let app = Application::builder()
         // Distinct from the zbus bus name `org.rklipper` so GApplication's
         // own session-bus registration can never collide with the service.
@@ -144,9 +142,12 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
         }
     });
 
-    // Windows are created on demand by `open_popup`; activate only marks
-    // the application as started.
-    app.connect_activate(|_app| {});
+    // Windows are created on demand by `open_popup`; activate marks the
+    // application as started. GTK is only initialized inside `run()`, so
+    // CSS must be loaded here (activate) — not before.
+    app.connect_activate(|_app| {
+        load_css();
+    });
 
     let _ = app.run();
     Ok(())

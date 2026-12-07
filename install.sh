@@ -120,16 +120,17 @@ install_from_source() {
 
 install_from_release() {
     local url="https://github.com/$REPO/releases/latest/download/$ASSET"
-    local tmp
-    tmp="$(mktemp -d)"
-    trap 'rm -rf "$tmp"' EXIT
+    # Global (not local) so the EXIT trap can still see it after the
+    # function returns under `set -u`.
+    RELEASE_TMP="$(mktemp -d)"
+    trap 'rm -rf "$RELEASE_TMP"' EXIT
 
     say "Downloading latest release ($url)"
-    fetch "$url" "$tmp/$ASSET"
+    fetch "$url" "$RELEASE_TMP/$ASSET"
 
     say "Extracting…"
-    tar -xzf "$tmp/$ASSET" -C "$tmp"
-    local src="$tmp/rklipper-linux-x86_64"
+    tar -xzf "$RELEASE_TMP/$ASSET" -C "$RELEASE_TMP"
+    local src="$RELEASE_TMP/rklipper-linux-x86_64"
     [[ -x "$src/rklipper" ]] || die "downloaded archive is missing the rklipper binary"
 
     install_artifacts \
