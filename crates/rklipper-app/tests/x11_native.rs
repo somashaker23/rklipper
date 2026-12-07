@@ -227,6 +227,10 @@ fn position_popup_moves_window_and_clamps() {
     .expect("set WM_CLASS");
     conn.map_window(win).expect("map window");
     conn.flush().expect("flush");
+    eprintln!("[pos-test] stand-in win={win}");
+
+    // Forensics: list every rklipper-class window on this server.
+    list_rklipper_windows(&conn, root, 0);
 
     let screen = &conn.setup().roots[0];
     let (screen_w, screen_h) = (
@@ -288,6 +292,38 @@ fn position_popup_moves_window_and_clamps() {
     );
 
     conn.destroy_window(win).ok();
+}
+
+/// Forensic helper: print XID + map state of every rklipper-class window.
+fn list_rklipper_windows(conn: &RustConnection, window: u32, depth: u8) {
+    if depth > 4 {
+        return;
+    }
+    let tree = match conn.query_tree(window) {
+        Ok(c) => match c.reply() {
+            Ok(r) => r,
+            Err(_) => return,
+        },
+        Err(_) => return,
+    };
+    for child in tree.children {
+        let class = conn
+            .get_property(false, child, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 1024)
+            .ok()
+            .and_then(|r| r.reply().ok())
+            .map(|r| String::from_utf8_lossy(&r.value).to_string())
+            .unwrap_or_default();
+        if class.contains("rklipper") {
+            let state = conn
+                .get_window_attributes(child)
+                .ok()
+                .and_then(|a| a.reply().ok())
+                .map(|a| format!("{:?}", a.map_state))
+                .unwrap_or_else(|| "unknown".into());
+            eprintln!("[pos-test] class-window {child} map={state} class={class:?}");
+        }
+        list_rklipper_windows(conn, child, depth + 1);
+    }
 }
 
 /// Recursively destroy every window carrying the rklipper WM_CLASS.
