@@ -98,8 +98,8 @@ impl UiState {
 /// Entry point for the GUI build: serves the D-Bus manager on a background
 /// thread and runs the GTK main loop.
 pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error::Error>> {
-    glib::set_prgname("rklipper");
-    glib::set_application_name(Some("rklipper"));
+    glib::set_prgname(Some("rklipper"));
+    glib::set_application_name("rklipper");
 
     load_css();
 
@@ -240,7 +240,7 @@ fn open_popup(ui: &Rc<UiState>) {
             handle_key(&ui_ref, keyval, state)
         });
     }
-    window.add_controller(&controller);
+    window.add_controller(controller);
 
     *ui.window.borrow_mut() = Some(window.clone());
     *ui.search.borrow_mut() = Some(search.clone());
@@ -356,7 +356,7 @@ fn run_command(command: &str) {
         .arg(command)
         .spawn()
     {
-        Ok(child) => {
+        Ok(mut child) => {
             // Reap the child so it doesn't linger as a zombie.
             std::thread::spawn(move || {
                 let _ = child.wait();
