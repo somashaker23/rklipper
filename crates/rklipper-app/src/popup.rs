@@ -60,6 +60,10 @@ struct UiState {
     search: RefCell<Option<SearchEntry>>,
     list: RefCell<Option<ListBox>>,
     action_bar: RefCell<Option<ActionBar>>,
+    /// Buttons we packed into the action bar. GtkActionBar's own first
+    /// child is an internal revealer, so it cannot be iterated to clear it;
+    /// the packed buttons must be removed by reference.
+    action_buttons: RefCell<Vec<Button>>,
     /// Snapshot of the entries currently displayed; row index indexes this.
     entries: RefCell<Vec<Entry>>,
 }
@@ -74,6 +78,7 @@ impl UiState {
             search: RefCell::new(None),
             list: RefCell::new(None),
             action_bar: RefCell::new(None),
+            action_buttons: RefCell::new(Vec::new()),
             entries: RefCell::new(Vec::new()),
         })
     }
@@ -255,6 +260,8 @@ fn open_popup(ui: &Rc<UiState>) {
     *ui.search.borrow_mut() = Some(search.clone());
     *ui.list.borrow_mut() = Some(list.clone());
     *ui.action_bar.borrow_mut() = Some(action_bar);
+    // The old action buttons belonged to the destroyed window.
+    ui.action_buttons.borrow_mut().clear();
 
     refresh_list(ui);
     window.present();
@@ -324,8 +331,10 @@ fn update_action_bar(ui: &Rc<UiState>) {
         None => return,
     };
 
-    while let Some(child) = bar.first_child() {
-        bar.remove(&child);
+    // Remove only the buttons we packed — GtkActionBar's first child is an
+    // internal revealer and rejecting it would loop forever.
+    for button in ui.action_buttons.borrow_mut().drain(..) {
+        bar.remove(&button);
     }
 
     let entry = match ui.selected() {
@@ -353,6 +362,7 @@ fn update_action_bar(ui: &Rc<UiState>) {
             }
         });
         bar.pack_start(&button);
+        ui.action_buttons.borrow_mut().push(button);
     }
 
     bar.set_revealed(true);
