@@ -118,7 +118,7 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
             let hook: crate::dbus_service::ShowHook = Arc::new(move |x: i32, y: i32| {
                 let _ = show_tx.send((x, y));
             });
-            if let Err(err) = crate::dbus_service::serve(
+            match crate::dbus_service::serve(
                 dbus_store,
                 dbus_actions,
                 hook,
@@ -126,7 +126,10 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
             )
             .await
             {
-                eprintln!("rklipper: D-Bus service failed: {err}");
+                // Dropping the connection releases the bus name, so park
+                // this thread forever while the connection stays alive.
+                Ok(_conn) => std::future::pending::<()>().await,
+                Err(err) => eprintln!("rklipper: D-Bus service failed: {err}"),
             }
         });
     });
