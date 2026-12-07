@@ -119,6 +119,19 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
 
     let (show_tx, mut show_rx) = tokio::sync::mpsc::unbounded_channel::<(i32, i32)>();
 
+    // Native X11 clipboard watch and hotkey — on a plain X11 session the
+    // daemon needs no GNOME Shell extension at all. (The hotkey hook clones
+    // the sender before the D-Bus thread below takes ownership of it.)
+    #[cfg(feature = "x11")]
+    if crate::x11_native::session_is_x11() {
+        crate::x11_native::spawn_watch(store.clone());
+        let hotkey_tx = show_tx.clone();
+        let hotkey: crate::dbus_service::ShowHook = Arc::new(move |x: i32, y: i32| {
+            let _ = hotkey_tx.send((x, y));
+        });
+        crate::x11_native::spawn_hotkey(hotkey);
+    }
+
     // D-Bus service on its own tokio runtime.
     let dbus_store = store.clone();
     let dbus_actions = Arc::clone(&actions);
@@ -143,18 +156,6 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
             }
         });
     });
-
-    // Native X11 clipboard watch and hotkey — on a plain X11 session the
-    // daemon needs no GNOME Shell extension at all.
-    #[cfg(feature = "x11")]
-    if crate::x11_native::session_is_x11() {
-        crate::x11_native::spawn_watch(store.clone());
-        let hotkey_tx = show_tx.clone();
-        let hotkey: crate::dbus_service::ShowHook = Arc::new(move |x: i32, y: i32| {
-            let _ = hotkey_tx.send((x, y));
-        });
-        crate::x11_native::spawn_hotkey(hotkey);
-    }
 
     let ui = UiState::new(store, actions, app.clone());
 
