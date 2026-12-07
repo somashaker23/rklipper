@@ -11,13 +11,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use gtk4::gdk;
 use gtk4::glib;
 use gtk4::prelude::*;
-use gtk4::gdk;
 use gtk4::{
-    ActionBar, Application, ApplicationWindow, Box as GtkBox, Button, EventControllerKey,
-    Inhibit, Label, ListBox, ListBoxRow, Orientation, PropagationPhase, ScrolledWindow,
-    SearchEntry,
+    ActionBar, Application, ApplicationWindow, Box as GtkBox, Button, EventControllerKey, Inhibit,
+    Label, ListBox, ListBoxRow, Orientation, PropagationPhase, ScrolledWindow, SearchEntry,
 };
 
 use rklipper_core::actions::substitute;
@@ -118,10 +117,9 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
     std::thread::spawn(move || {
         let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
         rt.block_on(async {
-            let hook: crate::dbus_service::ShowHook =
-                Arc::new(move |x: i32, y: i32| {
-                    let _ = show_tx.send((x, y));
-                });
+            let hook: crate::dbus_service::ShowHook = Arc::new(move |x: i32, y: i32| {
+                let _ = show_tx.send((x, y));
+            });
             if let Err(err) = crate::dbus_service::serve(
                 dbus_store,
                 dbus_actions,
@@ -157,7 +155,7 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
 fn load_css() {
     let provider = gtk4::CssProvider::new();
     provider.load_from_data(POPUP_CSS);
-    if let Some(display = gdk::Display::default()) {
+    if let Some(display) = gdk::Display::default() {
         gtk4::style_context_add_provider_for_display(
             &display,
             &provider,
@@ -353,7 +351,11 @@ fn update_action_bar(ui: &Rc<UiState>) {
 
 /// Execute an action command in the user's shell, detached.
 fn run_command(command: &str) {
-    match std::process::Command::new("sh").arg("-c").arg(command).spawn() {
+    match std::process::Command::new("sh")
+        .arg("-c")
+        .arg(command)
+        .spawn()
+    {
         Ok(child) => {
             // Reap the child so it doesn't linger as a zombie.
             std::thread::spawn(move || {
