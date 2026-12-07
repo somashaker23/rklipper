@@ -256,22 +256,36 @@ fn position_popup_moves_window_and_clamps() {
         }
         (x, y)
     };
-    let geometry = || -> (i32, i32) {
-        let geo = conn
-            .get_geometry(win)
-            .expect("get geometry")
-            .reply()
-            .expect("get geometry reply");
-        (i32::from(geo.x), i32::from(geo.y))
+    // The mover issues its ConfigureWindow on a *different* X connection,
+    // and the server gives no ordering guarantee across clients — so poll
+    // until the geometry settles instead of asserting immediately. The poll
+    // still fails the test if the window never reaches the expected spot.
+    let wait_geometry = |want: (i32, i32)| -> (i32, i32) {
+        let deadline = std::time::Instant::now() + Duration::from_secs(2);
+        loop {
+            let geo = conn
+                .get_geometry(win)
+                .expect("get geometry")
+                .reply()
+                .expect("get geometry reply");
+            let current = (i32::from(geo.x), i32::from(geo.y));
+            if current == want || std::time::Instant::now() > deadline {
+                return current;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
     };
 
     // Free-space request on a large screen: exactly where asked.
     rklipper_app::x11_native::position_popup(600, 500, 480, 440);
-    assert_eq!(geometry(), expected(600, 500));
+    assert_eq!(wait_geometry(expected(600, 500)), expected(600, 500));
 
     // Corner request: clamped inside the screen.
     rklipper_app::x11_native::position_popup(screen_w - 20, screen_h - 20, 480, 440);
-    assert_eq!(geometry(), expected(screen_w - 20, screen_h - 20));
+    assert_eq!(
+        wait_geometry(expected(screen_w - 20, screen_h - 20)),
+        expected(screen_w - 20, screen_h - 20)
+    );
 
     conn.destroy_window(win).ok();
 }

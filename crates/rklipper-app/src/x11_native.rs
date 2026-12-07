@@ -320,7 +320,6 @@ fn position_popup_inner(
     };
 
     let monitors = monitors(&conn, screen)?;
-    eprintln!("[mover] window={window} monitors={monitors:?} request=({x},{y})");
     // Clamp against the monitor the cursor is on; when the pointer sits
     // outside every monitor (edge pixel, or odd RandR data) fall back to the
     // first monitor so the popup still ends up clamped on-screen.
@@ -331,7 +330,6 @@ fn position_popup_inner(
         .or_else(|| monitors.first().copied())
         .unwrap_or(MonitorRect::new(0, 0, popup_w.max(1), popup_h.max(1)));
     let (cx, cy) = clamp_to_monitor(x, y, popup_w, popup_h, mon);
-    eprintln!("[mover] mon={mon:?} -> clamped=({cx},{cy})");
 
     conn.configure_window(window, &ConfigureWindowAux::new().x(cx).y(cy))?;
     conn.flush()?;
