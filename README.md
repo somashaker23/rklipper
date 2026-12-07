@@ -1,8 +1,10 @@
 # rklipper
 
 A fast, KDE **Klipper**-inspired clipboard manager for **GNOME 42+**
-(Ubuntu 22.04 LTS, Wayland and X11) written in **Rust**, with a minimal GNOME
-Shell extension bridge so the popup opens at the exact mouse cursor position.
+(Ubuntu 22.04 LTS, Wayland and X11) written entirely in **Rust**. On X11 the
+daemon is fully self-contained — no GNOME Shell extension required; on Wayland
+a minimal extension bridge does the three things compositor-privileged code
+must do there (clipboard watch, global key, cursor positioning).
 
 ![CI](https://github.com/somashaker23/rklipper/actions/workflows/ci.yml/badge.svg)
 
@@ -23,8 +25,12 @@ action](docs/screenshot.png)
   (pins preserved), exactly like Klipper.
 - **Pinned entries** — never pruned, always sorted first.
 - **SQLite persistence** — history survives reboots (`rusqlite`, bundled).
-- **Wayland + X11** — the shell extension positions the window from the
-  compositor side, where clients can't.
+- **Native on X11** — the daemon itself watches the clipboard (`XFixes`),
+  grabs `<Super>v` (`XGrabKey`) and positions the popup (`XMoveWindow` +
+  `XRandR` monitor clamping) via the pure-Rust `x11rb` client. No extension.
+- **Wayland support** — the compositor restricts clipboard access, pointer
+  position and window placement to in-compositor code, so a minimal GNOME
+  Shell bridge covers exactly those three jobs there.
 
 ## Architecture
 
@@ -49,11 +55,13 @@ action](docs/screenshot.png)
   headless-testable: SQLite storage, deduplication, search, the regex action
   engine and popup clamping math.
 - **`crates/rklipper-app`** — the daemon: `org.rklipper.Manager` D-Bus
-  interface (`zbus`) plus the GTK4 popup (`gtk4`, built against GTK 4.6).
-- **`gnome-extension/rklipper@local`** — GNOME Shell 42+ bridge: clipboard
-  monitoring (`Meta.Selection` + `St.Clipboard`), `<Super>v` keybinding,
-  top-bar indicator and cursor-accurate window positioning via
-  `global.get_pointer()` + `window-created`.
+  interface (`zbus`), the GTK4 popup (`gtk4`, built against GTK 4.6), and the
+  native X11 engine (`x11rb`): clipboard watch, global hotkey and popup
+  positioning — all covered by integration tests against a virtual X server.
+- **`gnome-extension/rklipper@local`** — GNOME Shell 42+ bridge used on
+  Wayland only: clipboard monitoring (`Meta.Selection` + `St.Clipboard`),
+  `<Super>v` keybinding, top-bar indicator and cursor-accurate window
+  positioning via `global.get_pointer()` + `window-created`.
 
 ### D-Bus interface
 
@@ -81,10 +89,10 @@ This installs everything user-local (no sudo):
 
 - `~/.local/bin/rklipper`
 - the `rklipper.service` systemd **user** unit (enabled + started)
-- the GNOME Shell extension to `~/.local/share/gnome-shell/extensions/` (enabled)
-
-Log out/in (or `Alt+F2`, `r` on X11) if the extension is not yet active, then
-press `<Super>v`.
+- on **Wayland** sessions, the GNOME Shell extension to
+  `~/.local/share/gnome-shell/extensions/` (enabled) — log out/in once if it
+  is not yet active. On **X11** sessions the extension is skipped entirely;
+  the daemon does everything natively and the popup works immediately.
 
 ### From source
 

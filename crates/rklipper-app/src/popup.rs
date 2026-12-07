@@ -1,11 +1,11 @@
 //! GTK4 popup window.
 //!
 //! A borderless, always-visible-on-request popup with an instant search bar
-//! and keyboard-first navigation, Klipper style. The GNOME Shell extension
-//! positions the window at the cursor (GTK4 has no client-side positioning
-//! API), so every `ShowAtCursor` request destroys the previous window and
-//! creates a fresh one — guaranteeing the extension's `window-created` hook
-//! fires on every invocation.
+//! and keyboard-first navigation, Klipper style. Every `ShowAtCursor` request
+//! destroys the previous window and creates a fresh one. Positioning: on
+//! plain X11 the daemon moves its own window to the clamped cursor position
+//! (`x11_native`); under Wayland the GNOME Shell extension moves it
+//! compositor-side (GTK4 has no client-side positioning API).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -50,6 +50,11 @@ window {
 
 /// How many entries the popup lists per refresh.
 const MAX_ROWS: u32 = 200;
+
+/// Popup geometry, shared between the GTK builder and the native X11
+/// positioning path.
+const POPUP_W: i32 = 480;
+const POPUP_H: i32 = 440;
 
 /// Shared UI state, all accessed from the GTK main thread only.
 struct UiState {
@@ -139,14 +144,38 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
         });
     });
 
+    // Native X11 clipboard watch and hotkey — on a plain X11 session the
+    // daemon needs no GNOME Shell extension at all.
+    #[cfg(feature = "x11")]
+    if crate::x11_native::session_is_x11() {
+        crate::x11_native::spawn_watch(store.clone());
+        let hotkey_tx = show_tx.clone();
+        let hotkey: crate::dbus_service::ShowHook = Arc::new(move |x: i32, y: i32| {
+            let _ = hotkey_tx.send((x, y));
+        });
+        crate::x11_native::spawn_hotkey(hotkey);
+    }
+
     let ui = UiState::new(store, actions, app.clone());
 
     // Popup show requests arrive from the D-Bus thread; forward them into
     // the GTK main loop.
     let ui_for_show = Rc::clone(&ui);
     glib::MainContext::default().spawn_local(async move {
-        while let Some((_x, _y)) = show_rx.recv().await {
+        while let Some((x, y)) = show_rx.recv().await {
             open_popup(&ui_for_show);
+            // On plain X11 the daemon positions its own popup; on Wayland
+            // the shell extension does it compositor-side. The move runs on
+            // its own thread so the GTK loop (which maps the window) is
+            // never blocked.
+            #[cfg(feature = "x11")]
+            if crate::x11_native::session_is_x11() {
+                std::thread::spawn(move || {
+                    crate::x11_native::position_popup(x, y, POPUP_W, POPUP_H);
+                });
+            }
+            #[cfg(not(feature = "x11"))]
+            let _ = (x, y);
         }
     });
 
@@ -191,8 +220,8 @@ fn open_popup(ui: &Rc<UiState>) {
         .title("rklipper")
         .decorated(false)
         .resizable(false)
-        .default_width(480)
-        .default_height(440)
+        .default_width(POPUP_W)
+        .default_height(POPUP_H)
         .hide_on_close(true)
         .build();
 

@@ -7,10 +7,13 @@ license.workspace = true
 authors.workspace = true
 
 [features]
-default = ["gui"]
+default = ["gui", "x11"]
 # The GTK4 popup is optional so the D-Bus service and its integration tests
 # can run headlessly on machines (and CI images) without GTK development files.
 gui = ["dep:gtk4"]
+# Native X11 support (clipboard watch, global hotkey, popup positioning)
+# via the pure-Rust x11rb client; optional so headless builds skip it.
+x11 = ["dep:x11rb"]
 
 [dependencies]
 rklipper-core = { path = "../rklipper-core" }
@@ -18,6 +21,7 @@ zbus = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
 serde = { version = "1", features = ["derive"] }
 gtk4 = { version = "0.6", optional = true }
+x11rb = { version = "0.13", features = ["xfixes", "randr"], optional = true }
 
 [[bin]]
 name = "rklipper"

@@ -27,6 +27,21 @@ say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
+# Detect the session type: on plain X11 the daemon is fully native (no
+# extension needed); on Wayland the shell extension bridges clipboard
+# watching and popup positioning.
+session_type() {
+    if [[ -n "${XDG_SESSION_TYPE:-}" ]]; then
+        printf '%s\n' "$XDG_SESSION_TYPE"
+    elif [[ -n "${WAYLAND_DISPLAY:-}" ]]; then
+        printf 'wayland\n'
+    elif [[ -n "${DISPLAY:-}" ]]; then
+        printf 'x11\n'
+    else
+        printf 'unknown\n'
+    fi
+}
+
 usage() {
     sed -n '2,20p' "${BASH_SOURCE[0]:-/dev/stdin}" | grep -E '^#( |$)' | sed 's/^# \{0,1\}//'
     exit 0
@@ -70,23 +85,29 @@ install_artifacts() { # install_artifacts <bin> <service-file> <extension-dir>
     systemctl --user daemon-reload
     systemctl --user enable --now rklipper.service
 
-    say "Installing GNOME Shell extension"
-    local ext_dst="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
-    mkdir -p "$ext_dst"
-    cp -r "$ext_src/." "$ext_dst/"
-    if command -v glib-compile-schemas >/dev/null 2>&1; then
-        glib-compile-schemas "$ext_dst/schemas/"
-    else
-        warn "glib-compile-schemas not found; extension schema left uncompiled"
-    fi
+    local session
+    session="$(session_type)"
+    if [[ "$session" == "wayland" ]]; then
+        say "Installing GNOME Shell extension (Wayland session)"
+        local ext_dst="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
+        mkdir -p "$ext_dst"
+        cp -r "$ext_src/." "$ext_dst/"
+        if command -v glib-compile-schemas >/dev/null 2>&1; then
+            glib-compile-schemas "$ext_dst/schemas/"
+        else
+            warn "glib-compile-schemas not found; extension schema left uncompiled"
+        fi
 
-    if command -v gnome-extensions >/dev/null 2>&1; then
-        gnome-extensions enable "$EXT_UUID" || warn "could not enable extension right now — log out/in and run: gnome-extensions enable $EXT_UUID"
+        if command -v gnome-extensions >/dev/null 2>&1; then
+            gnome-extensions enable "$EXT_UUID" || warn "could not enable extension right now — log out/in and run: gnome-extensions enable $EXT_UUID"
+        else
+            warn "gnome-extensions not found; are you on GNOME?"
+        fi
+        say "Done. Press <Super>v to open the popup (may need a shell restart once: log out/in)."
     else
-        warn "gnome-extensions not found; are you on GNOME?"
+        say "Skipping GNOME Shell extension ($session session — the daemon watches the clipboard, grabs <Super>v and positions the popup natively)"
+        say "Done. Press <Super>v to open the popup at your cursor — no extension needed."
     fi
-
-    say "Done. Press <Super>v to open the popup (may need a shell restart once: Alt+F2, 'r' on X11, or log out/in)."
 }
 
 # --- mode 1: build from a git checkout --------------------------------------

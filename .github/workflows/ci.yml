@@ -27,6 +27,7 @@ jobs:
             pkg-config \
             xvfb \
             dbus-x11 \
+            xdotool \
             gjs \
             gnome-shell
 
@@ -46,6 +47,9 @@ jobs:
 
       - name: Tests (unit + D-Bus integration under a session bus)
         run: xvfb-run -a dbus-run-session -- cargo test --workspace
+
+      - name: Tests (native X11 path on a real virtual X server)
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- cargo test -p rklipper-app --no-default-features --features x11
 
       - name: Validate GNOME extension
         run: |

@@ -72,6 +72,14 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 #[cfg(not(feature = "gui"))]
 fn headless_main(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error::Error>> {
+    // Native X11 clipboard watch also works in headless builds (D-Bus-only
+    // daemon); the hotkey and positioning are popup concerns, so they are
+    // GUI-only.
+    #[cfg(feature = "x11")]
+    if rklipper_app::x11_native::session_is_x11() {
+        rklipper_app::x11_native::spawn_watch(store.clone());
+    }
+
     let rt = tokio::runtime::Runtime::new()?;
     rt.block_on(async move {
         let state = Arc::new(PopupState::default());
