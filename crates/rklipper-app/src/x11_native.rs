@@ -367,13 +367,17 @@ fn monitors(
 }
 
 /// Depth-first search for a top-level window whose `WM_CLASS` contains the
-/// given application class.
+/// given application class. Mapped windows are preferred: GTK apps also own
+/// hidden helper windows with the same class, and the popup is the visible
+/// one.
 fn find_window_by_class(
     conn: &RustConnection,
     class: &[u8],
 ) -> Result<Option<Window>, Box<dyn std::error::Error>> {
     let root = conn.setup().roots[0].root; // same server, any root works
-    find_window_by_class_below(conn, root, class, 0)
+    let mut fallback = None;
+    let found = find_window_by_class_below(conn, root, class, 0, &mut fallback)?;
+    Ok(found.or(fallback))
 }
 
 fn find_window_by_class_below(
@@ -381,22 +385,39 @@ fn find_window_by_class_below(
     window: Window,
     class: &[u8],
     depth: u8,
+    fallback: &mut Option<Window>,
 ) -> Result<Option<Window>, Box<dyn std::error::Error>> {
     if depth > 4 {
         return Ok(None);
     }
     let tree = conn.query_tree(window)?.reply()?;
     for child in tree.children {
-        if let Ok(reply) = conn
-            .get_property(false, child, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 1024)?
-            .reply()
-        {
+        let is_class = conn
+            .get_property(false, child, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 1024)
+            .ok()
+            .and_then(|r| r.reply().ok())
             // WM_CLASS is two NUL-terminated strings: instance \0 class \0.
-            if reply.value.split(|b| *b == 0).any(|part| part == class) {
+            .map(|r| r.value.split(|b| *b == 0).any(|part| part == class))
+            .unwrap_or(false);
+
+        if is_class {
+            // The popup is the visible rklipper window; hidden GTK helpers
+            // share the class but are unmapped.
+            let mapped = conn
+                .get_window_attributes(child)
+                .ok()
+                .and_then(|a| a.reply().ok())
+                .map(|a| a.map_state == x11rb::protocol::xproto::MapState::VIEWABLE)
+                .unwrap_or(false);
+            if mapped {
                 return Ok(Some(child));
             }
+            if fallback.is_none() {
+                *fallback = Some(child);
+            }
         }
-        if let Some(found) = find_window_by_class_below(conn, child, class, depth + 1)? {
+
+        if let Some(found) = find_window_by_class_below(conn, child, class, depth + 1, fallback)? {
             return Ok(Some(found));
         }
     }
