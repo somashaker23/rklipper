@@ -6,6 +6,9 @@ Shell extension bridge so the popup opens at the exact mouse cursor position.
 
 ![CI](https://github.com/somashaker23/rklipper/actions/workflows/ci.yml/badge.svg)
 
+![rklipper popup showing clipboard history and the "Open URL in browser" regex
+action](docs/screenshot.png)
+
 ## Features
 
 - **History popup** — `<Super>v` opens a borderless GTK4 popup anchored at the
