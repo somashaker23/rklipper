@@ -197,6 +197,10 @@ fn position_popup_moves_window_and_clamps() {
     let (conn, _) = x11rb::connect(None).expect("connect to X server");
     let root = conn.setup().roots[0].root;
 
+    // Clean slate: remove leftovers from earlier runs so the mover can only
+    // find the window this test creates.
+    destroy_rklipper_windows(&conn, root, 0);
+
     // A stand-in popup window carrying the rklipper WM_CLASS.
     let win = conn.generate_id().expect("window id");
     conn.create_window(
@@ -230,28 +234,73 @@ fn position_popup_moves_window_and_clamps() {
         i32::from(screen.height_in_pixels),
     );
 
-    // Free-space request: the window goes exactly where asked.
-    rklipper_app::x11_native::position_popup(600, 500, 480, 440);
-    let geo = conn
-        .get_geometry(win)
-        .expect("get geometry")
-        .reply()
-        .expect("get geometry reply");
-    assert_eq!((i32::from(geo.x), i32::from(geo.y)), (600, 500));
+    // Expected position per the clamp rules (top-left monitor at 0,0): keep
+    // the request unless it crosses the right/bottom edge, then pin to the
+    // edge or — on screens smaller than the popup — to the origin. The CI
+    // workspace step runs on xvfb-run's small default screen, so expectations
+    // must be computed, not hardcoded.
+    let expected = |req_x: i32, req_y: i32| -> (i32, i32) {
+        let mut x = req_x;
+        let mut y = req_y;
+        if x + 480 > screen_w {
+            x = screen_w - 480;
+        }
+        if y + 440 > screen_h {
+            y = screen_h - 440;
+        }
+        if x < 0 {
+            x = 0;
+        }
+        if y < 0 {
+            y = 0;
+        }
+        (x, y)
+    };
+    let geometry = || -> (i32, i32) {
+        let geo = conn
+            .get_geometry(win)
+            .expect("get geometry")
+            .reply()
+            .expect("get geometry reply");
+        (i32::from(geo.x), i32::from(geo.y))
+    };
 
-    // Corner request: the window is clamped inside the screen.
+    // Free-space request on a large screen: exactly where asked.
+    rklipper_app::x11_native::position_popup(600, 500, 480, 440);
+    assert_eq!(geometry(), expected(600, 500));
+
+    // Corner request: clamped inside the screen.
     rklipper_app::x11_native::position_popup(screen_w - 20, screen_h - 20, 480, 440);
-    let geo = conn
-        .get_geometry(win)
-        .expect("get geometry")
-        .reply()
-        .expect("get geometry reply");
-    assert_eq!(
-        (i32::from(geo.x), i32::from(geo.y)),
-        (screen_w - 480, screen_h - 440)
-    );
+    assert_eq!(geometry(), expected(screen_w - 20, screen_h - 20));
 
     conn.destroy_window(win).ok();
+}
+
+/// Recursively destroy every window carrying the rklipper WM_CLASS.
+fn destroy_rklipper_windows(conn: &RustConnection, window: u32, depth: u8) {
+    if depth > 4 {
+        return;
+    }
+    let tree = match conn.query_tree(window) {
+        Ok(cookie) => match cookie.reply() {
+            Ok(reply) => reply,
+            Err(_) => return,
+        },
+        Err(_) => return,
+    };
+    for child in tree.children {
+        let is_class = conn
+            .get_property(false, child, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 1024)
+            .ok()
+            .and_then(|r| r.reply().ok())
+            .map(|r| r.value.split(|b| *b == 0).any(|part| part == b"rklipper"))
+            .unwrap_or(false);
+        if is_class {
+            conn.destroy_window(child).ok();
+            continue;
+        }
+        destroy_rklipper_windows(conn, child, depth + 1);
+    }
 }
 
 /// The daemon reports an X11 session when DISPLAY is set and Wayland is not.

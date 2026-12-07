@@ -320,12 +320,15 @@ fn position_popup_inner(
     };
 
     let monitors = monitors(&conn, screen)?;
-    let here = MonitorRect::new(x, y, 1, 1);
+    // Clamp against the monitor the cursor is on; when the pointer sits
+    // outside every monitor (edge pixel, or odd RandR data) fall back to the
+    // first monitor so the popup still ends up clamped on-screen.
     let mon = monitors
         .iter()
         .copied()
         .find(|m| x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height)
-        .unwrap_or(here);
+        .or_else(|| monitors.first().copied())
+        .unwrap_or(MonitorRect::new(0, 0, popup_w.max(1), popup_h.max(1)));
     let (cx, cy) = clamp_to_monitor(x, y, popup_w, popup_h, mon);
 
     conn.configure_window(window, &ConfigureWindowAux::new().x(cx).y(cy))?;

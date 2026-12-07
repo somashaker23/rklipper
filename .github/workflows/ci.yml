@@ -46,7 +46,7 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       - name: Tests (unit + D-Bus integration under a session bus)
-        run: xvfb-run -a dbus-run-session -- cargo test --workspace
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- cargo test --workspace
 
       - name: Tests (native X11 path on a real virtual X server)
         run: xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- cargo test -p rklipper-app --no-default-features --features x11
