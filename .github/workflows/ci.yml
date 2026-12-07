@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Format, clippy, tests, extension checks
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies (Ubuntu 22.04)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libdbus-1-dev \
+            libgraphene-1.0-dev \
+            pkg-config \
+            xvfb \
+            dbus-x11 \
+            gjs \
+            gnome-shell
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Clippy (zero warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests (unit + D-Bus integration under a session bus)
+        run: xvfb-run -a dbus-run-session -- cargo test --workspace
+
+      - name: Validate GNOME extension
+        run: |
+          node --check "gnome-extension/rklipper@local/extension.js"
+          node -e "JSON.parse(require('fs').readFileSync('gnome-extension/rklipper@local/metadata.json', 'utf8')); console.log('metadata.json OK')"
+          node -e "const fs=require('fs'); const c=fs.readFileSync('gnome-extension/rklipper@local/schemas/org.gnome.shell.extensions.rklipper.gschema.xml','utf8'); if(!c.includes('<schemalist>')) process.exit(1); console.log('gschema.xml OK')"
+          bash -n install.sh
+
+      - name: Build release binary
+        run: cargo build --release --package rklipper-app
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rklipper-linux-x86_64
+          path: target/release/rklipper
+          if-no-files-found: error

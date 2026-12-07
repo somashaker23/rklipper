@@ -1,0 +1,16 @@
+[Unit]
+Description=rklipper clipboard history daemon
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/rklipper
+Restart=on-failure
+RestartSec=2
+# X11 via XWayland so the GNOME Shell extension can position the popup
+# window precisely at the cursor on both Wayland and X11 sessions.
+Environment=GDK_BACKEND=x11
+
+[Install]
+WantedBy=graphical-session.target

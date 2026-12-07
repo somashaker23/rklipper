@@ -1,0 +1,13 @@
+# Rust / Cargo
+/target
+
+# Local databases
+*.db
+*.db-journal
+*.sqlite
+
+# System / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/

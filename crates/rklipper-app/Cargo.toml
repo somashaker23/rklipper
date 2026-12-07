@@ -1,0 +1,25 @@
+[package]
+name = "rklipper-app"
+description = "rklipper D-Bus service and GTK4 popup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[features]
+default = ["gui"]
+# The GTK4 popup is optional so the D-Bus service and its integration tests
+# can run headlessly on machines (and CI images) without GTK development files.
+gui = ["dep:gtk4", "dep:glib"]
+
+[dependencies]
+rklipper-core = { path = "../rklipper-core" }
+zbus = { version = "3", default-features = false, features = ["tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
+serde = { version = "1", features = ["derive"] }
+gtk4 = { version = "0.6", optional = true }
+glib = { version = "0.16", optional = true }
+
+[[bin]]
+name = "rklipper"
+path = "src/main.rs"

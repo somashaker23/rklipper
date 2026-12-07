@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.rklipper" path="/org/gnome/shell/extensions/rklipper/">
+    <key name="show-history" type="as">
+      <default>["&lt;Super&gt;v"]</default>
+      <summary>Popup shortcut</summary>
+      <description>Keybinding that opens the rklipper history popup at the mouse cursor.</description>
+    </key>
+    <key name="dbus-name" type="s">
+      <default>"org.rklipper"</default>
+      <summary>D-Bus service name</summary>
+      <description>Well-known name of the rklipper manager service.</description>
+    </key>
+  </schema>
+</schemalist>

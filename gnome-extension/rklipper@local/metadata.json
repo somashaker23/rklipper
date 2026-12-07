@@ -1,0 +1,8 @@
+{
+  "uuid": "rklipper@local",
+  "name": "rklipper Bridge",
+  "description": "KDE Klipper-style clipboard history bridge for rklipper: records clipboard changes over D-Bus, registers the <Super>v popup shortcut and positions the rklipper window at the mouse cursor.",
+  "shell-version": ["42", "43", "44", "45", "46"],
+  "url": "https://github.com/rklipper/rklipper",
+  "settings-schema": "org.gnome.shell.extensions.rklipper"
+}

@@ -1,0 +1,9 @@
+/* rklipper Bridge — panel indicator styling */
+
+.rklipper-indicator {
+    border-radius: 99px;
+}
+
+.rklipper-indicator .system-status-icon {
+    icon_size: 1.09em;
+}
