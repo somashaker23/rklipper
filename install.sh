@@ -1,66 +1,150 @@
 #!/usr/bin/env bash
-# rklipper installer — builds the release binary, installs it to
-# ~/.local/bin, sets up the systemd user service and enables the
-# GNOME Shell extension bridge.
+# rklipper universal installer.
 #
-# Usage: ./install.sh [--skip-build]
+# One-command install (no Rust toolchain required — downloads the latest
+# release from GitHub):
+#
+#     curl -fsSL https://raw.githubusercontent.com/somashaker23/rklipper/main/install.sh | bash
+#
+# Inside a git checkout the script builds from source instead:
+#
+#     ./install.sh              # build (release) + install
+#     ./install.sh --skip-build # install previously built ./target/release/rklipper
+#     ./install.sh --source     # force building from source (clones if needed)
+#
+# What gets installed (all user-local, no sudo):
+#   * ~/.local/bin/rklipper
+#   * ~/.config/systemd/user/rklipper.service (enabled + started)
+#   * ~/.local/share/gnome-shell/extensions/rklipper@local (enabled)
 
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-EXT_SRC="$SCRIPT_DIR/gnome-extension/rklipper@local"
-EXT_DST="$HOME/.local/share/gnome-shell/extensions/rklipper@local"
-BIN_DST="$HOME/.local/bin/rklipper"
-SERVICE_DST="$HOME/.config/systemd/user/rklipper.service"
+REPO="somashaker23/rklipper"
+ASSET="rklipper-linux-x86_64.tar.gz"
+EXT_UUID="rklipper@local"
 
 say() { printf '\033[1;32m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33mwarning:\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-command -v cargo >/dev/null 2>&1 || die "cargo not found — install Rust via https://rustup.rs first"
+usage() {
+    sed -n '2,20p' "${BASH_SOURCE[0]:-/dev/stdin}" | grep -E '^#( |$)' | sed 's/^# \{0,1\}//'
+    exit 0
+}
 
-# 1. Build -------------------------------------------------------------------
+MODE="auto"
+SKIP_BUILD=0
+for arg in "$@"; do
+    case "$arg" in
+        --source) MODE="source" ;;
+        --skip-build) SKIP_BUILD=1 ;;
+        -h | --help) usage ;;
+        *) die "unknown option: $arg (try --help)" ;;
+    esac
+done
 
-if [[ "${1:-}" != "--skip-build" ]]; then
-    say "Building rklipper (release)…"
-    (cd "$SCRIPT_DIR" && cargo build --release --package rklipper-app)
-else
-    say "Skipping build (--skip-build)"
-fi
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-.}" 2>/dev/null)" && pwd)"
+in_repo() { [[ -f "$SCRIPT_DIR/Cargo.toml" && -d "$SCRIPT_DIR/crates" ]]; }
 
-# 2. Binary ------------------------------------------------------------------
-
-say "Installing binary to $BIN_DST"
-mkdir -p "$HOME/.local/bin"
-install -m 755 "$SCRIPT_DIR/target/release/rklipper" "$BIN_DST"
-
-# 3. systemd user service ------------------------------------------------------
-
-say "Installing systemd user service"
-mkdir -p "$HOME/.config/systemd/user"
-install -m 644 "$SCRIPT_DIR/packaging/rklipper.service" "$SERVICE_DST"
-systemctl --user daemon-reload
-systemctl --user enable --now rklipper.service
-
-# 4. GNOME Shell extension ------------------------------------------------------
-
-if [[ -d "$EXT_SRC" ]]; then
-    say "Installing GNOME Shell extension to $EXT_DST"
-    mkdir -p "$EXT_DST"
-    cp -r "$EXT_SRC/." "$EXT_DST/"
-
-    # Compile the extension's GSettings schema.
-    if command -v glib-compile-schemas >/dev/null 2>&1; then
-        glib-compile-schemas "$EXT_DST/schemas/"
+fetch() { # fetch <url> <output>
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL "$1" -o "$2"
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO "$2" "$1"
     else
-        say "warning: glib-compile-schemas not found; schema left uncompiled"
+        die "need curl or wget to download files"
+    fi
+}
+
+# Shared install steps: binary, systemd user service, GNOME extension.
+install_artifacts() { # install_artifacts <bin> <service-file> <extension-dir>
+    local bin="$1" service="$2" ext_src="$3"
+
+    say "Installing binary to $HOME/.local/bin/rklipper"
+    mkdir -p "$HOME/.local/bin"
+    install -m 755 "$bin" "$HOME/.local/bin/rklipper"
+
+    say "Installing systemd user service"
+    mkdir -p "$HOME/.config/systemd/user"
+    install -m 644 "$service" "$HOME/.config/systemd/user/rklipper.service"
+    systemctl --user daemon-reload
+    systemctl --user enable --now rklipper.service
+
+    say "Installing GNOME Shell extension"
+    local ext_dst="$HOME/.local/share/gnome-shell/extensions/$EXT_UUID"
+    mkdir -p "$ext_dst"
+    cp -r "$ext_src/." "$ext_dst/"
+    if command -v glib-compile-schemas >/dev/null 2>&1; then
+        glib-compile-schemas "$ext_dst/schemas/"
+    else
+        warn "glib-compile-schemas not found; extension schema left uncompiled"
     fi
 
     if command -v gnome-extensions >/dev/null 2>&1; then
-        gnome-extensions enable "rklipper@local" || true
-        say "Extension enabled — log out/in or Alt+F2 'r' (X11) if it is not active yet"
+        gnome-extensions enable "$EXT_UUID" || warn "could not enable extension right now — log out/in and run: gnome-extensions enable $EXT_UUID"
     else
-        say "gnome-extensions not found; install the extension manually if desired"
+        warn "gnome-extensions not found; are you on GNOME?"
     fi
-fi
 
-say "Done. rklipper is running as a systemd user service; press <Super>v to open the popup."
+    say "Done. Press <Super>v to open the popup (may need a shell restart once: Alt+F2, 'r' on X11, or log out/in)."
+}
+
+# --- mode 1: build from a git checkout --------------------------------------
+
+install_from_source() {
+    if ! in_repo; then
+        say "No checkout found — cloning $REPO to ~/.local/src/rklipper"
+        command -v git >/dev/null 2>&1 || die "git not found and no release fallback requested"
+        mkdir -p "$HOME/.local/src"
+        git clone "https://github.com/$REPO.git" "$HOME/.local/src/rklipper"
+        SCRIPT_DIR="$HOME/.local/src/rklipper"
+    fi
+
+    command -v cargo >/dev/null 2>&1 || die "cargo not found — install Rust via https://rustup.rs first (or use the release download mode)"
+
+    if [[ "$SKIP_BUILD" -eq 0 ]]; then
+        say "Building rklipper (release)…"
+        (cd "$SCRIPT_DIR" && cargo build --release --package rklipper-app)
+    else
+        say "Skipping build (--skip-build)"
+    fi
+
+    [[ -f "$SCRIPT_DIR/target/release/rklipper" ]] || die "binary not found at $SCRIPT_DIR/target/release/rklipper"
+    install_artifacts \
+        "$SCRIPT_DIR/target/release/rklipper" \
+        "$SCRIPT_DIR/packaging/rklipper.service" \
+        "$SCRIPT_DIR/gnome-extension/$EXT_UUID"
+}
+
+# --- mode 2: download the latest release -------------------------------------
+
+install_from_release() {
+    local url="https://github.com/$REPO/releases/latest/download/$ASSET"
+    local tmp
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+
+    say "Downloading latest release ($url)"
+    fetch "$url" "$tmp/$ASSET"
+
+    say "Extracting…"
+    tar -xzf "$tmp/$ASSET" -C "$tmp"
+    local src="$tmp/rklipper-linux-x86_64"
+    [[ -x "$src/rklipper" ]] || die "downloaded archive is missing the rklipper binary"
+
+    install_artifacts \
+        "$src/rklipper" \
+        "$src/rklipper.service" \
+        "$src/gnome-extension/$EXT_UUID"
+}
+
+case "$MODE" in
+    source) install_from_source ;;
+    auto)
+        if in_repo; then
+            install_from_source
+        else
+            install_from_release
+        fi
+        ;;
+esac

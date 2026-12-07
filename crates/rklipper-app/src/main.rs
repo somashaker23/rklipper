@@ -24,6 +24,28 @@ fn db_path() -> Result<PathBuf, String> {
 }
 
 fn main() {
+    match std::env::args().nth(1).as_deref() {
+        Some("--version" | "-V") => {
+            println!("rklipper {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
+        Some("--help" | "-h") => {
+            println!(
+                "rklipper {} — Klipper-style clipboard manager for GNOME 42+",
+                env!("CARGO_PKG_VERSION")
+            );
+            println!("\nUsage: rklipper [--version]");
+            println!("\nThe daemon serves org.rklipper.Manager on the session bus and shows");
+            println!("the history popup on ShowAtCursor requests (see README.md).");
+            return;
+        }
+        Some(other) => {
+            eprintln!("rklipper: unknown argument '{other}' (try --help)");
+            std::process::exit(2);
+        }
+        None => {}
+    }
+
     if let Err(err) = run() {
         eprintln!("rklipper: {err}");
         std::process::exit(1);

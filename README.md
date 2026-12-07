@@ -4,7 +4,7 @@ A fast, KDE **Klipper**-inspired clipboard manager for **GNOME 42+**
 (Ubuntu 22.04 LTS, Wayland and X11) written in **Rust**, with a minimal GNOME
 Shell extension bridge so the popup opens at the exact mouse cursor position.
 
-![CI](https://github.com/rklipper/rklipper/actions/workflows/ci.yml/badge.svg)
+![CI](https://github.com/somashaker23/rklipper/actions/workflows/ci.yml/badge.svg)
 
 ## Features
 
@@ -67,18 +67,34 @@ Service `org.rklipper`, object `/org/rklipper/Manager`, interface
 
 ## Installation
 
-Prerequisites: Ubuntu 22.04+ with GNOME Shell 42+, Rust (via rustup).
+**One command** — downloads the latest release, no Rust toolchain needed
+(requires Ubuntu 22.04+ with GNOME Shell 42+, `curl` and `systemd`):
 
 ```sh
-git clone https://github.com/rklipper/rklipper
-cd rklipper
-./install.sh
+curl -fsSL https://raw.githubusercontent.com/somashaker23/rklipper/main/install.sh | bash
 ```
 
-`install.sh` builds the release binary, installs it to `~/.local/bin`,
-enables the `rklipper.service` systemd user unit, installs the shell
-extension to `~/.local/share/gnome-shell/extensions/` and enables it.
-Log out/in (or `Alt+F2`, `r` on X11) if the extension is not yet active.
+This installs everything user-local (no sudo):
+
+- `~/.local/bin/rklipper`
+- the `rklipper.service` systemd **user** unit (enabled + started)
+- the GNOME Shell extension to `~/.local/share/gnome-shell/extensions/` (enabled)
+
+Log out/in (or `Alt+F2`, `r` on X11) if the extension is not yet active, then
+press `<Super>v`.
+
+### From source
+
+```sh
+git clone https://github.com/somashaker23/rklipper
+cd rklipper
+./install.sh              # builds with cargo (needs Rust via rustup)
+./install.sh --source     # same, explicit
+./install.sh --skip-build # install a previously built ./target/release/rklipper
+```
+
+Outside a checkout, `./install.sh` (or the piped one-liner) falls back to
+downloading the latest release tarball from GitHub Releases.
 
 ## Configuration
 
