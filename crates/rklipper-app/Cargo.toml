@@ -14,7 +14,7 @@ gui = ["dep:gtk4"]
 
 [dependencies]
 rklipper-core = { path = "../rklipper-core" }
-zbus = { version = "3", default-features = false, features = ["tokio"] }
+zbus = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time"] }
 serde = { version = "1", features = ["derive"] }
 gtk4 = { version = "0.6", optional = true }
