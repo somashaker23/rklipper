@@ -6,6 +6,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[cfg(not(feature = "gui"))]
 use rklipper_app::dbus_service::{self, PopupState};
 use rklipper_core::{Actions, Config, Store};
 
@@ -47,6 +48,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     headless_main(store, actions)
 }
 
+#[cfg(not(feature = "gui"))]
 fn headless_main(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error::Error>> {
     let rt = tokio::runtime::Runtime::new()?;
     rt.block_on(async move {
