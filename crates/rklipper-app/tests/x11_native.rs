@@ -45,43 +45,40 @@ fn serve_selection_requests(
     let targets = intern(conn, b"TARGETS");
     let utf8 = intern(conn, b"UTF8_STRING");
     loop {
-        match conn.wait_for_event()? {
-            Event::SelectionRequest(req) => {
-                let SelectionRequestEvent {
+        if let Event::SelectionRequest(req) = conn.wait_for_event()? {
+            let SelectionRequestEvent {
+                requestor,
+                selection,
+                target,
+                property,
+                ..
+            } = req;
+            if target == targets {
+                conn.change_property32(
+                    PropMode::REPLACE,
+                    requestor,
+                    property,
+                    AtomEnum::ATOM,
+                    &[utf8],
+                )?;
+            } else {
+                conn.change_property8(PropMode::REPLACE, requestor, property, utf8, content)?;
+            }
+            conn.send_event(
+                false,
+                requestor,
+                EventMask::NO_EVENT,
+                SelectionNotifyEvent {
+                    response_type: SELECTION_NOTIFY_EVENT,
+                    sequence: 0,
+                    time: x11rb::CURRENT_TIME,
                     requestor,
                     selection,
                     target,
                     property,
-                    ..
-                } = req;
-                if target == targets {
-                    conn.change_property32(
-                        PropMode::REPLACE,
-                        requestor,
-                        property,
-                        AtomEnum::ATOM,
-                        &[utf8],
-                    )?;
-                } else {
-                    conn.change_property8(PropMode::REPLACE, requestor, property, utf8, content)?;
-                }
-                conn.send_event(
-                    false,
-                    requestor,
-                    EventMask::NO_EVENT,
-                    SelectionNotifyEvent {
-                        response_type: SELECTION_NOTIFY_EVENT,
-                        sequence: 0,
-                        time: x11rb::CURRENT_TIME,
-                        requestor,
-                        selection,
-                        target,
-                        property,
-                    },
-                )?;
-                conn.flush()?;
-            }
-            _ => {}
+                },
+            )?;
+            conn.flush()?;
         }
     }
 }
