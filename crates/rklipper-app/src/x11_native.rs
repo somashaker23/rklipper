@@ -21,7 +21,7 @@ use x11rb::protocol::xproto::{
     InputFocus, MapState, ModMask, StackMode, Window, WindowClass, KEY_PRESS_EVENT,
     KEY_RELEASE_EVENT,
 };
-use x11rb::protocol::xtest::ConnectionExt as XTestConnectionExt;
+use x11rb::protocol::xtest;
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 use x11rb::CURRENT_TIME;
