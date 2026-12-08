@@ -55,6 +55,9 @@ const MAX_ROWS: u32 = 200;
 /// Popup geometry, shared between the GTK builder and the native X11
 /// positioning path.
 const POPUP_W: i32 = 480;
+/// Close requests for the Win+V toggle within this window after opening are
+/// treated as accidental double-taps and ignored.
+const TOGGLE_GUARD: Duration = Duration::from_millis(500);
 const POPUP_H: i32 = 440;
 
 /// Shared UI state, all accessed from the GTK main thread only.
@@ -75,6 +78,10 @@ struct UiState {
     /// The X window that had keyboard focus when the popup was opened —
     /// Enter pastes the selected entry straight into it (Win+V behaviour).
     paste_target: RefCell<Option<u32>>,
+    /// When the popup was last opened. Guards the Win+V toggle: a habitual
+    /// double-tap of the hotkey must not close the popup the instant it
+    /// opens (learned from the pre-0.2.2 double-press behaviour).
+    opened_at: RefCell<Option<Instant>>,
 }
 
 impl UiState {
@@ -90,6 +97,7 @@ impl UiState {
             action_buttons: RefCell::new(Vec::new()),
             entries: RefCell::new(Vec::new()),
             paste_target: RefCell::new(None),
+            opened_at: RefCell::new(None),
         })
     }
 
@@ -182,10 +190,19 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
             }
             last_request = Some(now);
             // Win+V toggle: when the popup is already on screen the hotkey
-            // dismisses it instead of re-anchoring it.
+            // dismisses it instead of re-anchoring it. But a habitual
+            // double-tap must not close the popup the instant it opens, so
+            // close requests are ignored within the toggle guard window.
             if let Some(win) = ui_for_show.window.borrow().as_ref() {
                 if win.is_visible() {
-                    win.hide();
+                    let can_toggle = ui_for_show
+                        .opened_at
+                        .borrow()
+                        .map(|t| t.elapsed() >= TOGGLE_GUARD)
+                        .unwrap_or(true);
+                    if can_toggle {
+                        win.hide();
+                    }
                     continue;
                 }
             }
@@ -240,6 +257,7 @@ fn open_popup(ui: &Rc<UiState>) {
     if let Some(old) = ui.window.borrow_mut().take() {
         old.destroy();
     }
+    *ui.opened_at.borrow_mut() = Some(Instant::now());
 
     // Remember where the user came from before the popup takes focus, so
     // Enter can paste into that field (X11 only; the extension handles
@@ -272,8 +290,15 @@ fn open_popup(ui: &Rc<UiState>) {
         hotkey.connect_key_pressed(move |_ctrl, keyval, _keycode, state| {
             let super_held = state.contains(gdk::ModifierType::SUPER_MASK);
             if super_held && (keyval == gdk::Key::v || keyval == gdk::Key::V) {
-                if let Some(win) = ui_hotkey.window.borrow().as_ref() {
-                    win.hide();
+                let can_toggle = ui_hotkey
+                    .opened_at
+                    .borrow()
+                    .map(|t| t.elapsed() >= TOGGLE_GUARD)
+                    .unwrap_or(true);
+                if can_toggle {
+                    if let Some(win) = ui_hotkey.window.borrow().as_ref() {
+                        win.hide();
+                    }
                 }
                 Inhibit(true)
             } else {
