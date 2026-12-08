@@ -246,8 +246,11 @@ fn open_popup(ui: &Rc<UiState>) {
     let search = SearchEntry::new();
     search.add_css_class("rklipper-search");
 
-    // Arrow keys must move the list even while the search entry is focused:
-    // GtkText consumes them in the bubble phase, so intercept in capture.
+    // Arrow keys and Enter must work even while the search entry is focused:
+    // GtkText consumes them in the bubble phase (arrows move its cursor,
+    // Enter triggers its activate), so intercept in capture. Without this,
+    // the natural type-filter-then-Enter flow and arrows-then-Enter both
+    // dead-end in the text widget.
     {
         let ui_ref = Rc::clone(ui);
         let nav = EventControllerKey::new();
@@ -255,6 +258,12 @@ fn open_popup(ui: &Rc<UiState>) {
         nav.connect_key_pressed(move |_ctrl, keyval, _keycode, _state| match keyval {
             gdk::Key::Up | gdk::Key::KP_Up => Inhibit(move_selection(&ui_ref, -1)),
             gdk::Key::Down | gdk::Key::KP_Down => Inhibit(move_selection(&ui_ref, 1)),
+            gdk::Key::Return | gdk::Key::KP_Enter => {
+                if let Some(entry) = ui_ref.selected() {
+                    copy_and_hide(&ui_ref, &entry);
+                }
+                Inhibit(true)
+            }
             _ => Inhibit(false),
         });
         search.add_controller(nav);
