@@ -258,8 +258,7 @@ fn open_popup(ui: &Rc<UiState>) {
         let hotkey = EventControllerKey::new();
         hotkey.set_propagation_phase(PropagationPhase::Capture);
         hotkey.connect_key_pressed(move |_ctrl, keyval, _keycode, state| {
-            let super_held = state.contains(gdk::ModifierType::MOD4_MASK)
-                || state.contains(gdk::ModifierType::SUPER_MASK);
+            let super_held = state.contains(gdk::ModifierType::SUPER_MASK);
             if super_held && (keyval == gdk::Key::v || keyval == gdk::Key::V) {
                 if let Some(win) = ui_hotkey.window.borrow().as_ref() {
                     win.hide();
