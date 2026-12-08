@@ -134,6 +134,37 @@ register_keybinding() {
     say "Registered GNOME keybinding <Super>v → rklipper --show"
 }
 
+# Free <Super>v if GNOME Shell's notification list claims it. GNOME 42+ ships
+# toggle-message-tray bound to ['<Super>v', '<Super>m'], and shell-internal
+# bindings win over both gsd custom keybindings and extension keybindings —
+# without this, the rklipper hotkey silently opens the notification list.
+free_superv_binding() {
+    command -v gsettings >/dev/null 2>&1 || return 0
+    local keys
+    keys="$(gsettings get org.gnome.shell.keybindings toggle-message-tray 2>/dev/null)" || return 0
+    case "$keys" in *'<Super>v'*) ;; *) return 0 ;; esac
+
+    local entries=()
+    if [[ "$keys" != "@as []" && "$keys" != "[]" ]]; then
+        mapfile -t entries < <(
+            printf '%s\n' "$keys" |
+                sed "s/^@as //; s/^\[//; s/\]$//; s/', *'/\n/g; s/'//g" |
+                sed '/^$/d' | grep -vx '<Super>v'
+        )
+    fi
+
+    local list_arg="@as []"
+    if ((${#entries[@]} > 0)); then
+        list_arg="$(printf "'%s', " "${entries[@]}")"
+        list_arg="[${list_arg%', '}]"
+        gsettings set org.gnome.shell.keybindings toggle-message-tray "$list_arg"
+        say "Freed <Super>v from the GNOME notification list (it stays on ${entries[*]})"
+    else
+        gsettings set org.gnome.shell.keybindings toggle-message-tray "@as []"
+        say "Freed <Super>v from the GNOME notification list (it had no other binding; the clock still opens it)"
+    fi
+}
+
 # Shared install steps: binary, systemd user service, GNOME extension.
 install_artifacts() { # install_artifacts <bin> <service-file> <extension-dir>
     local bin="$1" service="$2" ext_src="$3"
@@ -147,6 +178,8 @@ install_artifacts() { # install_artifacts <bin> <service-file> <extension-dir>
     install -m 644 "$service" "$HOME/.config/systemd/user/rklipper.service"
     systemctl --user daemon-reload
     systemctl --user enable --now rklipper.service
+
+    free_superv_binding
 
     local session
     session="$(session_type)"

@@ -71,6 +71,9 @@ struct UiState {
     action_buttons: RefCell<Vec<Button>>,
     /// Snapshot of the entries currently displayed; row index indexes this.
     entries: RefCell<Vec<Entry>>,
+    /// The X window that had keyboard focus when the popup was opened —
+    /// Enter pastes the selected entry straight into it (Win+V behaviour).
+    paste_target: RefCell<Option<u32>>,
 }
 
 impl UiState {
@@ -85,6 +88,7 @@ impl UiState {
             action_bar: RefCell::new(None),
             action_buttons: RefCell::new(Vec::new()),
             entries: RefCell::new(Vec::new()),
+            paste_target: RefCell::new(None),
         })
     }
 
@@ -216,6 +220,17 @@ fn open_popup(ui: &Rc<UiState>) {
         old.destroy();
     }
 
+    // Remember where the user came from before the popup takes focus, so
+    // Enter can paste into that field (X11 only; the extension handles
+    // positioning only on Wayland, where this path is not used).
+    #[cfg(feature = "x11")]
+    if crate::x11_native::session_is_x11() {
+        let target = crate::x11_native::focused_window().filter(|w| {
+            !crate::x11_native::window_is_rklipper(*w)
+        });
+        *ui.paste_target.borrow_mut() = target;
+    }
+
     let window = ApplicationWindow::builder()
         .application(&ui.app)
         .title("rklipper")
@@ -230,6 +245,21 @@ fn open_popup(ui: &Rc<UiState>) {
 
     let search = SearchEntry::new();
     search.add_css_class("rklipper-search");
+
+    // Arrow keys must move the list even while the search entry is focused:
+    // GtkText consumes them in the bubble phase, so intercept in capture.
+    {
+        let ui_ref = Rc::clone(ui);
+        let nav = EventControllerKey::new();
+        nav.set_propagation_phase(PropagationPhase::Capture);
+        nav.connect_key_pressed(move |_ctrl, keyval, _keycode, _state| match keyval {
+            gdk::Key::Up | gdk::Key::KP_Up => Inhibit(move_selection(&ui_ref, -1)),
+            gdk::Key::Down | gdk::Key::KP_Down => Inhibit(move_selection(&ui_ref, 1)),
+            _ => Inhibit(false),
+        });
+        search.add_controller(nav);
+    }
+
     vbox.append(&search);
 
     let list = ListBox::new();
@@ -429,6 +459,15 @@ fn copy_and_hide(ui: &Rc<UiState>, entry: &Entry) {
     if let Some(window) = ui.window.borrow().as_ref() {
         window.clipboard().set_text(&entry.text);
         window.hide();
+    }
+    // Klipper/Win+V behaviour: Enter pastes the selected entry straight into
+    // the field the user came from. The thread gives the popup's unmap and
+    // the clipboard ownership transfer a beat to settle first.
+    #[cfg(feature = "x11")]
+    if crate::x11_native::session_is_x11() {
+        if let Some(target) = ui.paste_target.borrow().as_ref() {
+            crate::x11_native::paste_to_window(*target);
+        }
     }
 }
 

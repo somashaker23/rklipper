@@ -18,8 +18,10 @@ use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xfixes::{ConnectionExt as XFixesConnectionExt, SelectionEventMask};
 use x11rb::protocol::xproto::{
     AtomEnum, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, GrabMode,
-    ModMask, Window, WindowClass,
+    InputFocus, MapState, ModMask, StackMode, Window, WindowClass, KEY_PRESS_EVENT,
+    KEY_RELEASE_EVENT,
 };
+use x11rb::protocol::xtest::ConnectionExt as XTestConnectionExt;
 use x11rb::protocol::Event;
 use x11rb::rust_connection::RustConnection;
 use x11rb::CURRENT_TIME;
@@ -33,9 +35,14 @@ const SELECTION_TIMEOUT: Duration = Duration::from_secs(2);
 /// `present()` — GTK maps the window on the next frame of the main loop.
 const POSITION_TOTAL_WAIT: Duration = Duration::from_secs(2);
 const POSITION_POLL_INTERVAL: Duration = Duration::from_millis(25);
+/// How long [`position_popup`] keeps trying to hand the popup keyboard
+/// focus after it maps (Mutter applies focus decisions asynchronously).
+const FOCUS_TOTAL_WAIT: Duration = Duration::from_millis(800);
 
 /// The X keysym for `v` (`XK_v`), and `Super_L` (`XK_Super_L`) if needed.
 const KEYSYM_V: u32 = 0x0076;
+/// The X keysym for the left `Control` modifier, used by the paste path.
+const KEYSYM_CONTROL_L: u32 = 0xffe3;
 /// `Mod4`/Super bit in the key event state (`ModMask::M4` as raw bits;
 /// the field is private so the value is spelled out).
 const MOD_SUPER: u16 = 1 << 6;
@@ -347,6 +354,107 @@ fn position_popup_inner(
     {
         return Err(format!("configure_window failed: {err:?}").into());
     }
+
+    // Raise + take keyboard focus. Mutter's focus-stealing prevention leaves
+    // a freshly mapped popup unfocused — the user would otherwise need a
+    // second press of the hotkey (or a click) before typing works.
+    let deadline = Instant::now() + FOCUS_TOTAL_WAIT;
+    loop {
+        if conn.get_window_attributes(window)?.reply()?.map_state == MapState::Viewable {
+            conn.configure_window(
+                window,
+                &ConfigureWindowAux::new().stack_mode(StackMode::Above),
+            )?
+            .check()?;
+            conn.set_input_focus(InputFocus::Parent, window, CURRENT_TIME)?
+                .check()?;
+            if conn.get_input_focus()?.reply()?.focus == window {
+                break;
+            }
+        }
+        if Instant::now() > deadline {
+            break;
+        }
+        std::thread::sleep(POSITION_POLL_INTERVAL);
+    }
+    Ok(())
+}
+
+/// The X window that currently owns keyboard focus, or `None` when focus is
+/// on the root window or nowhere (`None`), which nothing can be pasted into.
+pub fn focused_window() -> Option<Window> {
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots[screen].root;
+    let focus = conn.get_input_focus().ok()?.reply().ok()?.focus;
+    (focus != 0 && focus != root).then_some(focus)
+}
+
+/// True when `win` is one of the daemon's own windows (probe or popup), so a
+/// captured paste target must not be used — pasting into the popup itself
+/// would be nonsense.
+pub fn window_is_rklipper(win: Window) -> bool {
+    let (conn, _screen) = match x11rb::connect(None) {
+        Ok(pair) => pair,
+        Err(_) => return false,
+    };
+    let class = conn
+        .get_property(false, win, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 1024)
+        .ok()
+        .and_then(|r| r.reply().ok())
+        .map(|r| r.value)
+        .unwrap_or_default();
+    class.split(|b| *b == 0).any(|part| part == b"rklipper")
+}
+
+/// Focus `target` again and synthesize `Ctrl+V` there via XTEST, so the
+/// popup's Enter pastes the copied entry straight into the field the user
+/// came from (Windows Win+V behaviour). Runs on its own thread: the popup
+/// needs a beat to unmap and the clipboard ownership to settle first.
+pub fn paste_to_window(target: Window) {
+    std::thread::Builder::new()
+        .name("rklipper-x11-paste".into())
+        .spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            if let Err(err) = paste_to_window_inner(target) {
+                eprintln!("rklipper: X11 paste failed: {err}");
+            }
+        })
+        .ok();
+}
+
+fn paste_to_window_inner(target: Window) -> Result<(), Box<dyn std::error::Error>> {
+    let (conn, screen) = x11rb::connect(None)?;
+    let root = conn.setup().roots[screen].root;
+
+    // Focus the target first — hiding the popup may not have restored
+    // focus, and some apps ignore paste while unfocused.
+    conn.set_input_focus(InputFocus::Parent, target, CURRENT_TIME)?
+        .check()?;
+    conn.flush()?;
+
+    let ctrl = keysym_keycode(&conn, KEYSYM_CONTROL_L)?
+        .ok_or("keyboard mapping has no Control_L keysym")?;
+    let v = keysym_keycode(&conn, KEYSYM_V)?.ok_or("keyboard mapping has no 'v' keysym")?;
+
+    let press = |keycode: u8, down: bool| -> Result<(), Box<dyn std::error::Error>> {
+        xtest::fake_input(
+            &conn,
+            if down { KEY_PRESS_EVENT } else { KEY_RELEASE_EVENT },
+            keycode,
+            0,
+            root,
+            0,
+            0,
+            0,
+        )?
+        .check()?;
+        Ok(())
+    };
+    press(ctrl, true)?;
+    press(v, true)?;
+    press(v, false)?;
+    press(ctrl, false)?;
+    conn.sync()?;
     Ok(())
 }
 

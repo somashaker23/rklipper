@@ -16,7 +16,9 @@ action](docs/screenshot.png)
 - **History popup** — `<Super>v` opens a borderless GTK4 popup anchored at the
   mouse cursor (clamped to the monitor, never off-screen).
 - **Instant search** — type to filter; the search bar is auto-focused on open.
-- **Keyboard-first** — `Up`/`Down` navigate, `Enter` copies & closes,
+- **Keyboard-first** — `Up`/`Down` navigate (even while the search bar is
+  focused), `Enter` copies, pastes into the field you came from and closes
+  (Windows Win+V behaviour; the entry stays on the clipboard),
   `Escape` dismisses, `Delete` removes an entry, `Ctrl+P` toggles pin.
 - **Klipper-style regex actions** — copied URLs, e-mail addresses and file
   paths offer matching shell commands (e.g. *Open URL in browser*) in an
@@ -104,7 +106,11 @@ GNOME routes key delivery through Mutter, so on X11 the installer binds
 spawning `rklipper --show`, which reads the cursor and asks the daemon to pop
 up there) — the same route KDE's Klipper takes through KDE's shortcut
 settings. The daemon additionally holds a raw `XGrabKey` on `<Super>v`, which
-serves as the hotkey on non-GNOME X11 sessions (i3, XFCE, …). To change the
+serves as the hotkey on non-GNOME X11 sessions (i3, XFCE, …). The installer
+also removes `<Super>v` from GNOME's built-in notification-list binding
+(`toggle-message-tray`, which ships as `<Super>v` + `<Super>m` and would
+otherwise swallow the combo — shell-internal bindings win over custom ones);
+the notification list stays on `<Super>m` and via the clock. To change the
 combo, edit *Settings → Keyboard → Custom Shortcuts → rklipper*.
 
 ### From source

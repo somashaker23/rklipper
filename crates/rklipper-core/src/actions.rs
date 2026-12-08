@@ -75,6 +75,10 @@ impl Actions {
 
     /// All rules whose pattern matches `text`, in configuration order.
     pub fn matches(&self, text: &str) -> Vec<ActionSpec> {
+        // Clipboards deliver trailing newlines with text from terminals
+        // (`xclip < url.txt`, copied command output); strip them before
+        // matching, or an anchored pattern like the URL rule never fires.
+        let text = text.trim_end_matches(['\n', '\r']);
         self.rules
             .iter()
             .filter(|(re, _)| re.is_match(text))
@@ -137,6 +141,17 @@ mod tests {
     fn plain_text_matches_nothing() {
         let actions = Actions::with_defaults().unwrap();
         assert!(actions.matches("just some plain words").is_empty());
+    }
+
+    #[test]
+    fn trailing_newline_still_matches_url() {
+        // Terminals deliver a trailing newline with every copy; the action
+        // bar must still offer the URL rule for that text.
+        let actions = Actions::with_defaults().unwrap();
+        let specs = actions.matches("https://example.com/docs\n");
+        assert_eq!(specs.len(), 1);
+        assert_eq!(specs[0].description, "Open URL in browser");
+        assert_eq!(substitute(&specs[0].command, "https://example.com/docs\n"), "xdg-open https://example.com/docs\n");
     }
 
     #[test]
