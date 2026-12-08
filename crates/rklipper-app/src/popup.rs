@@ -225,9 +225,8 @@ fn open_popup(ui: &Rc<UiState>) {
     // positioning only on Wayland, where this path is not used).
     #[cfg(feature = "x11")]
     if crate::x11_native::session_is_x11() {
-        let target = crate::x11_native::focused_window().filter(|w| {
-            !crate::x11_native::window_is_rklipper(*w)
-        });
+        let target = crate::x11_native::focused_window()
+            .filter(|w| !crate::x11_native::window_is_rklipper(*w));
         *ui.paste_target.borrow_mut() = target;
     }
 

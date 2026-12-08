@@ -151,7 +151,10 @@ mod tests {
         let specs = actions.matches("https://example.com/docs\n");
         assert_eq!(specs.len(), 1);
         assert_eq!(specs[0].description, "Open URL in browser");
-        assert_eq!(substitute(&specs[0].command, "https://example.com/docs\n"), "xdg-open https://example.com/docs\n");
+        assert_eq!(
+            substitute(&specs[0].command, "https://example.com/docs\n"),
+            "xdg-open https://example.com/docs\n"
+        );
     }
 
     #[test]

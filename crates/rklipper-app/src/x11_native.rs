@@ -439,7 +439,11 @@ fn paste_to_window_inner(target: Window) -> Result<(), Box<dyn std::error::Error
     let press = |keycode: u8, down: bool| -> Result<(), Box<dyn std::error::Error>> {
         xtest::fake_input(
             &conn,
-            if down { KEY_PRESS_EVENT } else { KEY_RELEASE_EVENT },
+            if down {
+                KEY_PRESS_EVENT
+            } else {
+                KEY_RELEASE_EVENT
+            },
             keycode,
             0,
             root,
