@@ -360,13 +360,13 @@ fn position_popup_inner(
     // second press of the hotkey (or a click) before typing works.
     let deadline = Instant::now() + FOCUS_TOTAL_WAIT;
     loop {
-        if conn.get_window_attributes(window)?.reply()?.map_state == MapState::Viewable {
+        if conn.get_window_attributes(window)?.reply()?.map_state == MapState::VIEWABLE {
             conn.configure_window(
                 window,
-                &ConfigureWindowAux::new().stack_mode(StackMode::Above),
+                &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
             )?
             .check()?;
-            conn.set_input_focus(InputFocus::Parent, window, CURRENT_TIME)?
+            conn.set_input_focus(InputFocus::PARENT, window, CURRENT_TIME)?
                 .check()?;
             if conn.get_input_focus()?.reply()?.focus == window {
                 break;
@@ -428,7 +428,7 @@ fn paste_to_window_inner(target: Window) -> Result<(), Box<dyn std::error::Error
 
     // Focus the target first — hiding the popup may not have restored
     // focus, and some apps ignore paste while unfocused.
-    conn.set_input_focus(InputFocus::Parent, target, CURRENT_TIME)?
+    conn.set_input_focus(InputFocus::PARENT, target, CURRENT_TIME)?
         .check()?;
     conn.flush()?;
 
@@ -458,7 +458,6 @@ fn paste_to_window_inner(target: Window) -> Result<(), Box<dyn std::error::Error
     press(v, true)?;
     press(v, false)?;
     press(ctrl, false)?;
-    conn.sync()?;
     Ok(())
 }
 
