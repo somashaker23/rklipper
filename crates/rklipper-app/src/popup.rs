@@ -131,6 +131,7 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
         crate::x11_native::spawn_watch(store.clone());
         let hotkey_tx = show_tx.clone();
         let hotkey: crate::dbus_service::ShowHook = Arc::new(move |x: i32, y: i32| {
+            eprintln!("rklipper: hotkey <Super>v show at ({x}, {y})");
             let _ = hotkey_tx.send((x, y));
         });
         crate::x11_native::spawn_hotkey(hotkey);

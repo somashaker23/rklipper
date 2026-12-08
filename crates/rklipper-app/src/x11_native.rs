@@ -17,9 +17,9 @@ use x11rb::connection::Connection as _;
 use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xfixes::{ConnectionExt as XFixesConnectionExt, SelectionEventMask};
 use x11rb::protocol::xproto::{
-    AtomEnum, ConfigureWindowAux, ConnectionExt as _, CreateWindowAux, EventMask, GrabMode,
-    InputFocus, MapState, ModMask, StackMode, Window, WindowClass, KEY_PRESS_EVENT,
-    KEY_RELEASE_EVENT,
+    AtomEnum, ClientMessageData, ClientMessageEvent, ConfigureWindowAux, ConnectionExt as _,
+    CreateWindowAux, EventMask, GrabMode, InputFocus, MapState, ModMask, StackMode, Window,
+    WindowClass, KEY_PRESS_EVENT, KEY_RELEASE_EVENT,
 };
 use x11rb::protocol::xtest;
 use x11rb::protocol::Event;
@@ -357,8 +357,14 @@ fn position_popup_inner(
 
     // Raise + take keyboard focus. Mutter's focus-stealing prevention leaves
     // a freshly mapped popup unfocused — the user would otherwise need a
-    // second press of the hotkey (or a click) before typing works.
+    // second press of the hotkey (or a click) before typing works. The EWMH
+    // activation is the part that respects the WM: Mutter processes map
+    // transactions asynchronously, so a bare `SetInputFocus` issued the
+    // moment the window turns viewable is simply overridden by the WM's own
+    // focus decision afterwards.
+    let root = conn.setup().roots[screen].root;
     let deadline = Instant::now() + FOCUS_TOTAL_WAIT;
+    let mut activated = false;
     loop {
         if conn.get_window_attributes(window)?.reply()?.map_state == MapState::VIEWABLE {
             conn.configure_window(
@@ -366,6 +372,10 @@ fn position_popup_inner(
                 &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE),
             )?
             .check()?;
+            if !activated {
+                activate_window(&conn, root, window)?;
+                activated = true;
+            }
             conn.set_input_focus(InputFocus::PARENT, window, CURRENT_TIME)?
                 .check()?;
             if conn.get_input_focus()?.reply()?.focus == window {
@@ -377,6 +387,30 @@ fn position_popup_inner(
         }
         std::thread::sleep(POSITION_POLL_INTERVAL);
     }
+    Ok(())
+}
+
+/// Ask the window manager to raise and focus `win` the standards way: an
+/// EWMH `_NET_ACTIVE_WINDOW` client message on the root window — the same
+/// request pagers and `xdotool windowactivate` send, which Mutter honours
+/// even for windows that just mapped.
+fn activate_window(
+    conn: &RustConnection,
+    root: Window,
+    win: Window,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let net_active = intern(conn, b"_NET_ACTIVE_WINDOW")?;
+    // data.l[0] = source indication (1 = application), l[1] = timestamp,
+    // l[2] = the requestor's currently active window (none).
+    let data = ClientMessageData::from([1u32, 0, 0, 0, 0]);
+    let event = ClientMessageEvent::new(32, win, net_active, data);
+    conn.send_event(
+        false,
+        root,
+        EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY,
+        event,
+    )?;
+    conn.flush()?;
     Ok(())
 }
 
@@ -427,10 +461,11 @@ fn paste_to_window_inner(target: Window) -> Result<(), Box<dyn std::error::Error
     let root = conn.setup().roots[screen].root;
 
     // Focus the target first — hiding the popup may not have restored
-    // focus, and some apps ignore paste while unfocused.
+    // focus, and some apps ignore paste while unfocused. The EWMH activation
+    // is the request the WM actually respects.
+    activate_window(&conn, root, target)?;
     conn.set_input_focus(InputFocus::PARENT, target, CURRENT_TIME)?
         .check()?;
-    conn.flush()?;
 
     let ctrl = keysym_keycode(&conn, KEYSYM_CONTROL_L)?
         .ok_or("keyboard mapping has no Control_L keysym")?;

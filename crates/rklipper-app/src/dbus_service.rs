@@ -130,6 +130,7 @@ impl Manager {
     /// schedules the show.
     #[dbus_interface(name = "ShowAtCursor")]
     fn show_at_cursor(&self, x: i32, y: i32) -> zbus::fdo::Result<()> {
+        eprintln!("rklipper: D-Bus show at ({x}, {y})");
         (self.show_hook)(x, y);
         Ok(())
     }
