@@ -10,6 +10,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use gtk4::gdk;
 use gtk4::glib;
@@ -168,7 +169,18 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
     // the GTK main loop.
     let ui_for_show = Rc::clone(&ui);
     glib::MainContext::default().spawn_local(async move {
+        // Coalesce duplicate show deliveries (hotkey auto-repeat, both grab
+        // sources firing for one press): requests closer than 150 ms are one.
+        let mut last_request: Option<Instant> = None;
         while let Some((x, y)) = show_rx.recv().await {
+            let now = Instant::now();
+            if last_request
+                .map(|t| now.duration_since(t) < Duration::from_millis(150))
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            last_request = Some(now);
             // Win+V toggle: when the popup is already on screen the hotkey
             // dismisses it instead of re-anchoring it.
             if let Some(win) = ui_for_show.window.borrow().as_ref() {

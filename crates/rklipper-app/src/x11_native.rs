@@ -241,9 +241,21 @@ pub fn hotkey_loop_with(show: impl Fn(i32, i32)) -> Result<(), Box<dyn std::erro
     }
     conn.flush()?;
 
+    // X auto-repeat floods KeyPress events while <Super>v is held; without a
+    // debounce each repeat would toggle the popup. No human re-presses the
+    // hotkey within 180 ms, repeats arrive every ~30 ms.
+    let mut last_press = Instant::now()
+        .checked_sub(Duration::from_secs(1))
+        .unwrap_or_else(Instant::now);
+
     loop {
         match conn.wait_for_event()? {
             Event::KeyPress(ev) if ev.detail == keycode && u16::from(ev.state) & MOD_SUPER != 0 => {
+                let now = Instant::now();
+                if now.duration_since(last_press) < Duration::from_millis(180) {
+                    continue;
+                }
+                last_press = now;
                 let (x, y) = pointer_position(&conn, screen)?;
                 show(x, y);
             }
