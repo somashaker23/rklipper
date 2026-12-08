@@ -19,7 +19,8 @@ action](docs/screenshot.png)
 - **Keyboard-first** — `Up`/`Down` navigate (even while the search bar is
   focused), `Enter` copies, pastes into the field you came from and closes
   (Windows Win+V behaviour; the entry stays on the clipboard),
-  `Escape` dismisses, `Delete` removes an entry, `Ctrl+P` toggles pin.
+  `Escape` dismisses, `Super+v` again closes the popup, `Delete` removes an
+  entry, `Ctrl+P` toggles pin.
 - **Klipper-style regex actions** — copied URLs, e-mail addresses and file
   paths offer matching shell commands (e.g. *Open URL in browser*) in an
   action bar. Rules are configurable via TOML.

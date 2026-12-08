@@ -169,6 +169,14 @@ pub fn run(store: Store, actions: Arc<Actions>) -> Result<(), Box<dyn std::error
     let ui_for_show = Rc::clone(&ui);
     glib::MainContext::default().spawn_local(async move {
         while let Some((x, y)) = show_rx.recv().await {
+            // Win+V toggle: when the popup is already on screen the hotkey
+            // dismisses it instead of re-anchoring it.
+            if let Some(win) = ui_for_show.window.borrow().as_ref() {
+                if win.is_visible() {
+                    win.hide();
+                    continue;
+                }
+            }
             open_popup(&ui_for_show);
             // On plain X11 the daemon positions its own popup; on Wayland
             // the shell extension does it compositor-side. The move runs on
@@ -240,6 +248,29 @@ fn open_popup(ui: &Rc<UiState>) {
         .default_height(POPUP_H)
         .hide_on_close(true)
         .build();
+
+    // Super+v while the popup is focused must close it, not type "v" into
+    // the search box: with focus on the popup the key never reaches the
+    // daemon's global grab, so GTK would see a plain "v". Capture it before
+    // the search entry can insert it.
+    {
+        let ui_hotkey = Rc::clone(ui);
+        let hotkey = EventControllerKey::new();
+        hotkey.set_propagation_phase(PropagationPhase::Capture);
+        hotkey.connect_key_pressed(move |_ctrl, keyval, _keycode, state| {
+            let super_held = state.contains(gdk::ModifierType::MOD4_MASK)
+                || state.contains(gdk::ModifierType::SUPER_MASK);
+            if super_held && (keyval == gdk::Key::v || keyval == gdk::Key::V) {
+                if let Some(win) = ui_hotkey.window.borrow().as_ref() {
+                    win.hide();
+                }
+                Inhibit(true)
+            } else {
+                Inhibit(false)
+            }
+        });
+        window.add_controller(hotkey);
+    }
 
     let vbox = GtkBox::new(Orientation::Vertical, 0);
 
