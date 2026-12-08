@@ -534,7 +534,10 @@ fn move_selection(ui: &Rc<UiState>, delta: i32) -> bool {
     let next = (current + delta).clamp(0, count - 1);
 
     if let Some(row) = list.row_at_index(next) {
-        row.grab_focus(); // selects and scrolls into view
+        // GTK4's grab_focus() on a ListBoxRow moves focus without selecting;
+        // select explicitly so the highlight and the action bar follow.
+        list.select_row(Some(&row));
+        row.grab_focus(); // scroll the newly selected row into view
         if let Some(search) = ui.search.borrow().as_ref() {
             search.grab_focus(); // hand focus back so typing keeps working
         }
